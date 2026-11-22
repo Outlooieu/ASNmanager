@@ -1,3 +1,7 @@
+## v3.10.16
+
+- WebUI: the kill switch (and "VPN Director follows the failover") was shown as "off" after a reboot although it was on and working (reported by NetNewb124). The page reads both switches from failover.js, which lives in RAM and was written only by the failover round - and that runs only while a failover chain exists. Without a chain the file was missing after every reboot. It is now written with the page data and by the routing check every 5 minutes when it is missing. The kill switch itself was never turned off: the setting is kept on the router and applied at boot
+
 ## v3.10.15
 
 - After every reboot the devices on a VPN line had no DNS for about 30 seconds: AdGuard Home already asked the stand-in addresses of the VPN DNS servers (198.18.53.x, "DNS per device"), but their rules were set only when "DNS follows the route" ran for the first time - every lookup ran into a 20 s timeout. The DNS rules and stand-in addresses of the last run are now kept on the router and set in the early step at boot (with the device lines and the kill switch), before dnsmasq and AdGuard Home pass on the first lookups. The system log line "Boot: early step" shows how many were set

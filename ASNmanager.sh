@@ -1,5 +1,5 @@
 #!/bin/sh
-version=3.10.15
+version=3.10.16
 # ASN Manager for Asuswrt-Merlin
 
 # Interactive menu only: CLI / WebUI calls (with arguments) must never grab the TTY
@@ -12,7 +12,7 @@ case ":$PATH:" in *:/usr/sbin:*) ;; *) PATH="/sbin:/bin:/usr/sbin:/usr/bin:$PATH
 case ":$PATH:" in *:/opt/sbin:*) ;; *) PATH="$PATH:/opt/sbin:/opt/bin" ;; esac
 export PATH
 
-SCRIPT_VERSION="3.10.15"
+SCRIPT_VERSION="3.10.16"
 SCRIPT_PATH="/jffs/scripts/ASNmanager.sh"
 ASN_FILE="/jffs/scripts/asn_list.txt"
 WORKER_SCRIPT="/jffs/scripts/asn-bypass-worker.sh"
@@ -3990,6 +3990,9 @@ web_export() {
     cs_export
     lang_sync
     load_schedule
+    # failover.js carries the kill switch and the VPN Director switch: it lives in RAM and was written only by the
+    # failover round (cron only while a chain exists) - after a reboot without chains the page showed both as "off"
+    [ -f "$WEB_DIR/failover.js" ] || fo_export >/dev/null 2>&1
     sets_tmp="/tmp/asnm_sets.$$"
     fail_tmp="/tmp/asnm_fail.$$"
     pend_tmp="/tmp/asnm_pend.$$"
@@ -9026,6 +9029,7 @@ cli_main() {
         check)
             case "$1" in
                 run) proc_reap; ts_ensure_loop >/dev/null 2>&1; sm_hook_sync; agh_ipset_guard
+                     [ -d "$WEB_DIR" ] && [ ! -f "$WEB_DIR/failover.js" ] && fo_export >/dev/null 2>&1
                      # WebUI tab lost its page (another add-on took the same userN.asp at boot, e.g. MerlinAU): mount it again
                      if webui_enabled && [ -s "$WEBUI_SRC" ] && [ -f "$ADDON_DIR/webui_page" ] && ! webui_mounted_ok; then
                          logger -t ASNmanager "WebUI tab: its page was missing or taken by another add-on - mounted again"
