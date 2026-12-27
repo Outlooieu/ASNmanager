@@ -1,3 +1,7 @@
+## v3.10.17
+
+- New: the short command `asn` starts ASN Manager (SSH menu) - no need to type `/jffs/scripts/ASNmanager.sh`. The installer, the update and the menu set it up: an alias in `/jffs/configs/profile.add` (kept across reboots by the firmware) and, when Entware is installed, a link `/opt/bin/asn`. A program or alias that already uses the name `asn` is left alone. `ASNmanager.sh shortcut on|off|status` turns it on or off; the uninstall removes it. The README now also says that amtm is not needed to install, start or update ASN Manager.
+
 ## v3.10.16
 
 - WebUI: the kill switch (and "VPN Director follows the failover") was shown as "off" after a reboot although it was on and working (reported by NetNewb124). The page reads both switches from failover.js, which lives in RAM and was written only by the failover round - and that runs only while a failover chain exists. Without a chain the file was missing after every reboot. It is now written with the page data and by the routing check every 5 minutes when it is missing. The kill switch itself was never turned off: the setting is kept on the router and applied at boot

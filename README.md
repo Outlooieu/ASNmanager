@@ -44,6 +44,8 @@ curl -k -s -o /jffs/scripts/ASNmanager.sh https://raw.githubusercontent.com/Outl
 
 The file on GitHub is the script itself: the installed `/jffs/scripts/ASNmanager.sh` is byte for byte the hosted file (amtm compares version and MD5 hash). The former one-liner `sh -c "$(curl ...)"` no longer works since v2.6.0 - the script is larger than the 128 KiB a single command argument may have.
 
+**Starting it:** via SSH type `asn` (a short command that the installer sets up; it works from the next SSH login - `ASNmanager.sh shortcut off` removes it again). Without it: `/jffs/scripts/ASNmanager.sh`. amtm is not needed to install, start or update ASN Manager.
+
 Testing a version without GitHub: copy `ASNmanager.sh` to the router (any folder), remove Windows line endings if needed (`sed -i 's/\r$//' <file>`) and run `sh <file>` - it puts itself in `/jffs/scripts/` and installs from there.
 
 ## Screenshots

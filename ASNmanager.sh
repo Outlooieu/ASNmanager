@@ -1,5 +1,5 @@
 #!/bin/sh
-version=3.10.16
+version=3.10.17
 # ASN Manager for Asuswrt-Merlin
 
 # Interactive menu only: CLI / WebUI calls (with arguments) must never grab the TTY
@@ -12,7 +12,7 @@ case ":$PATH:" in *:/usr/sbin:*) ;; *) PATH="/sbin:/bin:/usr/sbin:/usr/bin:$PATH
 case ":$PATH:" in *:/opt/sbin:*) ;; *) PATH="$PATH:/opt/sbin:/opt/bin" ;; esac
 export PATH
 
-SCRIPT_VERSION="3.10.16"
+SCRIPT_VERSION="3.10.17"
 SCRIPT_PATH="/jffs/scripts/ASNmanager.sh"
 ASN_FILE="/jffs/scripts/asn_list.txt"
 WORKER_SCRIPT="/jffs/scripts/asn-bypass-worker.sh"
@@ -2256,6 +2256,7 @@ uninstall_menu() {
             
             # Remove WebUI page, menu entry and hooks
             webui_uninstall >/dev/null 2>&1
+            sc_remove; rm -f "$SC_OFF"
 
             # Remove cronjob, cache and associated files
             cru d ASN_Worker 2>/dev/null
@@ -7069,13 +7070,69 @@ cli_rescue() {
     echo "Done. If a rule rebuild was stopped, apply the rules again (menu [7] or WebUI)."
 }
 
+# ---------- shortcut: "asn" starts ASN Manager (alias for the SSH login, link in /opt/bin when Entware is there) ----------
+SC_NAME="asn"
+SC_PROFILE="/jffs/configs/profile.add"       # the firmware appends this file to /etc/profile at boot
+SC_MARK="# ASNmanager shortcut"
+SC_OFF="$ADDON_DIR/shortcut_off"             # exists = the user turned the shortcut off
+SC_LINK="/opt/bin/$SC_NAME"
+sc_line() { echo "alias $SC_NAME='$SCRIPT_PATH' $SC_MARK"; }
+sc_has() { grep -q "$SC_MARK\$" "$1" 2>/dev/null; }
+sc_link_ours() { [ -L "$SC_LINK" ] && [ "$(readlink -f "$SC_LINK" 2>/dev/null)" = "$SCRIPT_PATH" ]; }
+# prints what already uses the name "asn" (a program or an alias of the user) - it is left alone
+sc_taken() {
+    for sc_d in /opt/bin /opt/sbin /usr/bin /usr/sbin /bin /sbin; do
+        [ -e "$sc_d/$SC_NAME" ] || [ -L "$sc_d/$SC_NAME" ] || continue
+        [ "$(readlink -f "$sc_d/$SC_NAME" 2>/dev/null)" = "$SCRIPT_PATH" ] && continue
+        echo "$sc_d/$SC_NAME"; return 0
+    done
+    grep -E "^[[:space:]]*alias[[:space:]]+$SC_NAME=" "$SC_PROFILE" 2>/dev/null | grep -v "$SC_MARK\$" | grep -q . && { echo "$SC_PROFILE"; return 0; }
+    return 1
+}
+sc_on() {
+    sc_by=$(sc_taken) && { echo "Shortcut \"$SC_NAME\" not set: $sc_by already uses that name."; return 1; }
+    rm -f "$SC_OFF"
+    mkdir -p /jffs/configs
+    if ! sc_has "$SC_PROFILE"; then
+        [ -s "$SC_PROFILE" ] && [ -n "$(tail -c 1 "$SC_PROFILE")" ] && echo >> "$SC_PROFILE"
+        sc_line >> "$SC_PROFILE"
+    fi
+    # also for logins before the next reboot (the firmware builds /etc/profile at boot only)
+    [ -w /etc/profile ] && ! sc_has /etc/profile && sc_line >> /etc/profile
+    [ -d /opt/bin ] && [ -w /opt/bin ] && ln -sf "$SCRIPT_PATH" "$SC_LINK" 2>/dev/null
+    echo "Shortcut set: type  $SC_NAME  (new SSH login$(sc_link_ours && echo ", or right away in every shell"))."
+}
+# remove everything the shortcut put in place (also used by the uninstall)
+sc_remove() {
+    for sc_f in "$SC_PROFILE" /etc/profile; do sc_has "$sc_f" && sed -i "/$SC_MARK\$/d" "$sc_f" 2>/dev/null; done
+    [ -f "$SC_PROFILE" ] && [ -z "$(grep -v '^[[:space:]]*$' "$SC_PROFILE")" ] && rm -f "$SC_PROFILE"
+    sc_link_ours && rm -f "$SC_LINK"
+    return 0
+}
+sc_off() { sc_remove; mkdir -p "$ADDON_DIR"; : > "$SC_OFF"; echo "Shortcut \"$SC_NAME\" removed."; }
+# quiet and cheap: sets the shortcut up when it is missing (install, update, menu start), unless the user turned it off
+sc_ensure() {
+    [ -f "$SC_OFF" ] && return 0
+    sc_has "$SC_PROFILE" && { [ ! -d /opt/bin ] || [ ! -w /opt/bin ] || sc_link_ours; } && return 0
+    sc_on >/dev/null 2>&1
+    return 0
+}
+sc_status() {
+    if [ -f "$SC_OFF" ]; then echo "Shortcut \"$SC_NAME\": off ($(basename "$SCRIPT_PATH") shortcut on)"; return 0; fi
+    if sc_has "$SC_PROFILE"; then echo "Shortcut \"$SC_NAME\": on (alias in $SC_PROFILE$(sc_link_ours && echo ", link $SC_LINK"))"
+    elif sc_by=$(sc_taken); then echo "Shortcut \"$SC_NAME\": not set - $sc_by already uses that name"
+    else echo "Shortcut \"$SC_NAME\": not set ($(basename "$SCRIPT_PATH") shortcut on)"; fi
+}
+
 # ---------- install (also called by the one-line installer) ----------
 cli_install() {
     chmod 755 "$SCRIPT_PATH" 2>/dev/null
     [ -f "$ASN_FILE" ] || : > "$ASN_FILE"
     webui_auto
     sm_hook_sync
+    sc_ensure
     echo "ASN Manager v${SCRIPT_VERSION} installed: $SCRIPT_PATH"
+    sc_has "$SC_PROFILE" && echo "Shortcut: in a new SSH login just type  $SC_NAME"
     if [ -t 0 ] && [ -t 1 ]; then sleep 1; exec "$SCRIPT_PATH"; fi
     echo "Open the menu with: $SCRIPT_PATH"
 }
@@ -8215,6 +8272,7 @@ cli_update() {
         echo "The new version did not start - the old version was restored."; return 1
     fi
     webui_enabled && "$SCRIPT_PATH" webui update >/dev/null 2>&1        # fetch the matching WebUI page
+    "$SCRIPT_PATH" shortcut ensure >/dev/null 2>&1                      # the shortcut "asn" for installations from before
     "$SCRIPT_PATH" stats boot >/dev/null 2>&1                           # restart the statistics loop with the new code
     # the notice "a new version is available" must go: the stored check result still names the old version
     [ -d "$WEB_DIR" ] && printf '{"ts":%s,"local":"%s","remote":"%s","newer":0,"error":"","notes":"%s"}\n' "$(date +%s)" "$u_rv" "$u_rv" "$UPD_NOTES" > "$WEB_DIR/update.js"
@@ -8903,6 +8961,7 @@ ASN Manager v${SCRIPT_VERSION} - usage: ASNmanager.sh [command]
   rescue                             stop stuck ASN Manager jobs, remove locks, restart failover and statistics
   amtmupdate [check]                 update for amtm (check: exit code 0 = amtm may update)
   mail off|daily|weekly|test|check|status  e-mail on new versions (amtm e-mail settings; a notice only)
+  shortcut [on|off|status]           the short command "asn" that starts ASN Manager (on by default)
   exclude list | set <IP|net>,... | none   devices / networks ASN Manager leaves alone (e.g. the guest network)
   devline list | set <IP|net> <TARGET> | del <IP|net> | none
                                      a device via one line (e.g. a PC via WAN2) - its entries still win
@@ -9011,6 +9070,12 @@ cli_main() {
         restore)  cli_restore "$@" ;;
         rescue)   cli_rescue ;;
         install)  cli_install ;;
+        shortcut) case "$1" in
+                      on)     sc_on ;;
+                      off)    sc_off ;;
+                      ensure) sc_ensure ;;
+                      *)      sc_status ;;
+                  esac ;;
         amtmupdate)
             [ "$1" = "check" ] && return 0
             cli_amtmupdate ;;
@@ -9118,6 +9183,7 @@ fi
 [ $# -gt 0 ] && { cli_main "$@"; exit $?; }
 
 webui_auto
+sc_ensure
 ts_ensure_loop
 
 while true; do
