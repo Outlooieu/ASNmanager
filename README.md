@@ -35,16 +35,18 @@ ASN Manager is a script for Asuswrt-Merlin routers that sends the traffic of spe
 
 ## Installation
 
-**With amtm** (recommended): ASN Manager is part of [amtm](https://diversion.ch/amtm.html), the Asuswrt-Merlin Terminal Menu, since amtm v7.2. Open `amtm` via SSH and choose option **6**. Afterwards option 6 opens ASN Manager, and amtm's update function (`u`) keeps it up to date.
+**Requirements:** an Asuswrt-Merlin router with "Enable JFFS custom scripts and configs" turned on (Administration > System). ASN Manager does not need amtm or Entware to install, start or update.
 
-**Manually:** run the following command in your router's terminal via SSH:
+**Install** (works on every router): run the following command in your router's terminal via SSH:
 ```
 curl -k -s -o /jffs/scripts/ASNmanager.sh https://raw.githubusercontent.com/Outlooieu/ASNmanager/main/ASNmanager.sh && chmod 755 /jffs/scripts/ASNmanager.sh && /jffs/scripts/ASNmanager.sh install
 ```
 
+**With amtm** (optional): ASN Manager is also listed in [amtm](https://diversion.ch/amtm.html), the Asuswrt-Merlin Terminal Menu, since amtm v7.2. Open `amtm` via SSH and choose option **6**; amtm's update function (`u`) then updates it together with your other scripts. If amtm is not available to you, use the command above - the result is the same.
+
 The file on GitHub is the script itself: the installed `/jffs/scripts/ASNmanager.sh` is byte for byte the hosted file (amtm compares version and MD5 hash). The former one-liner `sh -c "$(curl ...)"` no longer works since v2.6.0 - the script is larger than the 128 KiB a single command argument may have.
 
-**Starting it:** via SSH type `asn` (a short command that the installer sets up; it works from the next SSH login - `ASNmanager.sh shortcut off` removes it again). Without it: `/jffs/scripts/ASNmanager.sh`. amtm is not needed to install, start or update ASN Manager.
+**Starting it:** via SSH type `asn` (a short command that the installer sets up; it works from the next SSH login - `ASNmanager.sh shortcut off` removes it again). Without it: `/jffs/scripts/ASNmanager.sh`. **Updating:** menu option [18], the WebUI banner, or `ASNmanager.sh update install`.
 
 Testing a version without GitHub: copy `ASNmanager.sh` to the router (any folder), remove Windows line endings if needed (`sed -i 's/\r$//' <file>`) and run `sh <file>` - it puts itself in `/jffs/scripts/` and installs from there.
 
