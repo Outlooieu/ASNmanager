@@ -1,3 +1,10 @@
+## v3.10.18
+
+- New: signed releases (suggested by AvalonOC). The script and the WebUI page are signed with SIGMON by Viktor Jaep. Updates from the menu, the WebUI and amtm are installed only when the signature matches the public key in the installed copy; otherwise they are refused and nothing is changed. The reason is shown and written to the system log.
+- New: `ASNmanager.sh verify` checks the signatures of the installed script and WebUI page.
+- Security: downloads of ASN Manager from GitHub now check the server certificate. Language packs are checked with SHA-256 sums that are part of the signed script.
+- Change: menu option [18] now updates the same way as the WebUI: syntax check, backup, and the old version is restored if the new one does not start.
+
 ## v3.10.17
 
 - New: the short command `asn` starts ASN Manager (SSH menu) - no need to type `/jffs/scripts/ASNmanager.sh`. The installer, the update and the menu set it up: an alias in `/jffs/configs/profile.add` (kept across reboots by the firmware) and, when Entware is installed, a link `/opt/bin/asn`. A program or alias that already uses the name `asn` is left alone. `ASNmanager.sh shortcut on|off|status` turns it on or off; the uninstall removes it. The README now also says that amtm is not needed to install, start or update ASN Manager.

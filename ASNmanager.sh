@@ -1,5 +1,5 @@
 #!/bin/sh
-version=3.10.17
+version=3.10.18
 # ASN Manager for Asuswrt-Merlin
 
 # Interactive menu only: CLI / WebUI calls (with arguments) must never grab the TTY
@@ -12,7 +12,7 @@ case ":$PATH:" in *:/usr/sbin:*) ;; *) PATH="/sbin:/bin:/usr/sbin:/usr/bin:$PATH
 case ":$PATH:" in *:/opt/sbin:*) ;; *) PATH="$PATH:/opt/sbin:/opt/bin" ;; esac
 export PATH
 
-SCRIPT_VERSION="3.10.17"
+SCRIPT_VERSION="3.10.18"
 SCRIPT_PATH="/jffs/scripts/ASNmanager.sh"
 ASN_FILE="/jffs/scripts/asn_list.txt"
 WORKER_SCRIPT="/jffs/scripts/asn-bypass-worker.sh"
@@ -2421,7 +2421,7 @@ check_menu_update() {
     FETCH_URL="https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/ASNmanager.sh"
 
     # only the first 2 KB: the version is in line 15 (the whole script is over 500 KB - it was loaded at every menu redraw)
-    if curl -s -S -k --connect-timeout 1 -m 10 -r 0-2047 "$FETCH_URL?t=$(date +%s)" -o "$TMP_CHECK" && [ -s "$TMP_CHECK" ]; then
+    if gh_get --connect-timeout 1 -m 10 -r 0-2047 "$FETCH_URL?t=$(date +%s)" -o "$TMP_CHECK" && [ -s "$TMP_CHECK" ]; then
         sed -i 's/\r$//' "$TMP_CHECK" 2>/dev/null
         REMOTE_VERSION=$(grep -m 1 "^SCRIPT_VERSION=" "$TMP_CHECK" | cut -d'"' -f2 | tr -d '\r')
         if [ -n "$REMOTE_VERSION" ] && is_remote_newer "$SCRIPT_VERSION" "$REMOTE_VERSION"; then
@@ -2441,7 +2441,7 @@ update_self() {
     rm -f "$TMP_SCRIPT" 2>/dev/null
     FETCH_URL="https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/ASNmanager.sh"
 
-    if curl -s -S -k --connect-timeout 10 -m 60 "$FETCH_URL?t=$(date +%s)" -o "$TMP_SCRIPT" && [ -s "$TMP_SCRIPT" ]; then
+    if gh_get --connect-timeout 10 -m 60 "$FETCH_URL?t=$(date +%s)" -o "$TMP_SCRIPT" && [ -s "$TMP_SCRIPT" ]; then
         sed -i 's/\r$//' "$TMP_SCRIPT" 2>/dev/null
         REMOTE_VERSION=$(grep -m 1 "^SCRIPT_VERSION=" "$TMP_SCRIPT" | cut -d'"' -f2 | tr -d '\r')
         if [ "$SCRIPT_VERSION" = "$REMOTE_VERSION" ]; then
@@ -2452,18 +2452,12 @@ update_self() {
             read -r confirm
             case "$confirm" in
                 [Yy]*)
-                    # The GitHub file is an installer wrapper (cat << SCRIPT_EOF ...) -> keep only the script body
-                    if head -n 1 "$TMP_SCRIPT" | grep -q "^cat << .SCRIPT_EOF."; then
-                        sed '1d;/^SCRIPT_EOF$/,$d' "$TMP_SCRIPT" > /jffs/scripts/ASNmanager.sh
-                    else
-                        cp "$TMP_SCRIPT" /jffs/scripts/ASNmanager.sh
-                    fi
-                    chmod +x /jffs/scripts/ASNmanager.sh
-                    sed -i 's/\r$//' /jffs/scripts/ASNmanager.sh 2>/dev/null
                     rm -f "$TMP_SCRIPT" 2>/dev/null
-                    echo -e "\n${GREEN}Update successful! Reloading...${NC}"
-                    sleep 1
-                    exec /bin/sh /jffs/scripts/ASNmanager.sh
+                    # same way as the WebUI: signature, syntax check, backup, old version back if the new one does not start
+                    if cli_update; then
+                        sleep 1
+                        exec /bin/sh "$SCRIPT_PATH"
+                    fi
                     ;;
             esac
         else
@@ -8079,6 +8073,114 @@ rc_print() {
     return 0
 }
 
+# ---------- signed releases: a download is installed only when it was signed with the release key ----------
+# The files on GitHub are signed on the developer's PC with SIGMON (https://github.com/ViktorJp/SIGMON). The check below
+# reads that format (ECDSA signature in a comment block at the end of the file) and uses the key of the INSTALLED copy.
+# SIGMON keeps the lines between the two ASNMANAGERKEYS lines current - never edit them by hand.
+releasepubkeys() {
+    cat <<'ASNMANAGERKEYS'
+ASNMANAGERKEYS
+}
+# language packs cannot carry a signature: their SHA-256 sums are part of the signed script (new sums when a pack changes)
+lang_sums() {
+    cat <<'LANGSUMS'
+fr 141716f63ad10c4902864cbb5a7f3063c7538d9220eedd4c84835cb9cd13e184
+it eae264078df89fc374616fe9e472a0194a057eed46bddaa40045804bb31a5915
+es 5cd91201365a2be496a8c108747a9b523b743bc91b424c11b7e0ac7e4da353c1
+nl 61571116226dd7e142b4b0001b1641cf323c360a126408d2298717490224109f
+pl 5764260de25551e66b72a078b66e38e0e5d941a4e3f98c44e7ffdc502eff2bcf
+br 75f35a386fb7b7d182accbd0fd33027854c5b3ac9c1f7e979fec7a952382dbac
+cz 652331ebb8e00ca5ce8e07a0c92a649049d5c99628a025533b068266d92ad966
+da ec084e0281b89dec1ee3cffe8e91dd6105f67de5013a824f79d1fec3a0aad76d
+fi 4c3f83062bca75bdbfc733d56b68629c84c1c4313fa14eea70fd6a65167af6cc
+hu e638ef24b8b334918037b62929437b1e55e2e9efad880914e285185eb88c94ce
+no 873c6855ad9fec9def81a61a40b71f5d3b924720a6068a747ed7063c0edcc9c9
+ro a6c7820c0bd6f67a924e66b0914a87ce3e20129259691600e10394cdeffa8213
+ru 39a0dce443b7556b865a86ef85fcf017a65e3b4fc1da5e509221ae899443cb65
+sl 8d9cbe03528671c0ee67c7e82fe95448b328979051e48bad79322e2e96d1d1b9
+sv f8665de7d1a5c3e44051326b348536c382cee7256f4dbe6010b3210bdceb950b
+tr 247c0cac6abc8d4754e5b0fd975f163a6da8d42050f2bf023a158a50275b9439
+uk c548f2e40238b65e4f2cf0f517fc180bcc1697167989d2bacf63f51244b85207
+LANGSUMS
+}
+SIG_ERR=""; SIG_INFO=""
+sig_openssl() { for so_b in /usr/sbin/openssl /usr/bin/openssl /opt/bin/openssl; do [ -x "$so_b" ] && { echo "$so_b"; return 0; }; done; return 1; }
+sig_have_key() { releasepubkeys | grep -q '^-----BEGIN PUBLIC KEY-----$'; }
+# sig_check <file> sh|asp <name it must be signed as>: 0 genuine, 1 changed / other key / other file, 2 cannot be checked
+# here, 3 not signed, 4 this copy has no release key. The reason is in SIG_ERR, date and key in SIG_INFO.
+sig_check() {
+    SIG_ERR=""; SIG_INFO=""
+    sig_have_key || { SIG_ERR="this copy has no release key"; return 4; }
+    sc_n=$(grep -n '^#-----BEGIN SIGNATURE-----$' "$1" 2>/dev/null | head -n 1 | cut -d: -f1)
+    [ -n "$sc_n" ] || { SIG_ERR="it is not signed"; return 3; }
+    sc_o=$(sig_openssl) || { SIG_ERR="openssl not found"; return 2; }
+    sc_t="/tmp/asnm_sig.$$"; rm -rf "$sc_t"
+    mkdir -m 700 "$sc_t" 2>/dev/null || { SIG_ERR="no temporary folder"; return 2; }
+    sig_check_in "$@"; sc_rc=$?
+    rm -rf "$sc_t"
+    return $sc_rc
+}
+sig_check_in() {
+    SIG_ERR="the signature block is damaged"
+    sc_end='#-----END SIGNATURE-----'
+    if [ "$2" = "asp" ]; then
+        # on a page the block sits inside its own <!-- --> comment, which is not part of the signed text
+        [ "$(tail -n 1 "$1")" = "-->" ] && [ "$(sed -n "$((sc_n - 1))p" "$1")" = "<!--" ] || return 1
+        head -n $((sc_n - 2)) "$1" > "$sc_t/body"
+        tail -n +$((sc_n + 1)) "$1" | sed '$d' > "$sc_t/blk"
+    else
+        head -n $((sc_n - 1)) "$1" > "$sc_t/body"
+        tail -n +$((sc_n + 1)) "$1" > "$sc_t/blk"
+    fi
+    # the block must be the very end of the file and hold nothing but base64 comment lines
+    [ "$(tail -n 1 "$sc_t/blk")" = "$sc_end" ] || return 1
+    sed '$d' "$sc_t/blk" > "$sc_t/b64"
+    [ -s "$sc_t/b64" ] && ! grep -qv '^#[A-Za-z0-9+/=]*$' "$sc_t/b64" || return 1
+    sed 's/^#//' "$sc_t/b64" | "$sc_o" base64 -d > "$sc_t/sig" 2>/dev/null
+    [ -s "$sc_t/sig" ] || return 1
+    SIG_ERR="the signature does not match: the file was changed or signed with another key"
+    releasepubkeys | awk -v d="$sc_t" '/^-----BEGIN PUBLIC KEY-----$/ { c++ } c { print > (d "/key" c) }'
+    sc_ok=0
+    for sc_k in "$sc_t"/key*; do
+        case "$("$sc_o" pkey -pubin -in "$sc_k" -noout -text 2>/dev/null)" in
+            *P-521*|*secp521r1*) sc_d=sha512 ;;
+            *P-384*|*secp384r1*) sc_d=sha384 ;;
+            *P-256*|*prime256v1*) sc_d=sha256 ;;
+            *) continue ;;
+        esac
+        "$sc_o" dgst -$sc_d -verify "$sc_k" -signature "$sc_t/sig" "$sc_t/body" >/dev/null 2>&1 && { sc_ok=1; break; }
+    done
+    [ $sc_ok -eq 1 ] || return 1
+    # signed text ends with "Signature: sigmon/1 project=.. file=<name> .." and "Signed: <date>"
+    sc_f=$(tail -n 2 "$sc_t/body" | sed -n 's/^\(#\|<!-- \)Signature: sigmon\/[0-9]* .*file=\([^ ]*\) .*/\2/p')
+    [ "$sc_f" = "$3" ] || { SIG_ERR="it was signed as ${sc_f:-another file}, not as $3"; return 1; }
+    SIG_ERR=""
+    SIG_INFO="$(tail -n 1 "$sc_t/body" | sed -e 's/^#Signed: //' -e 's/^<!-- Signed: //' -e 's/ -->$//'), key $("$sc_o" pkey -pubin -in "$sc_k" -outform DER 2>/dev/null | "$sc_o" dgst -sha256 | sed 's/.*= *//' | cut -c1-16)"
+    return 0
+}
+# may this download be installed? Only a genuine one - or any, as long as this copy itself has no release key (test builds)
+sig_allow() { sig_check "$@"; case $? in 0|4) return 0 ;; esac; return 1; }
+# sum of a language pack as listed in this script?
+lang_ok() {
+    lo_w=$(lang_sums | sed -n "s/^$2 //p"); lo_o=$(sig_openssl) || return 1
+    [ -n "$lo_w" ] && [ "$("$lo_o" dgst -sha256 "$1" 2>/dev/null | sed 's/.*= *//')" = "$lo_w" ]
+}
+# download from GitHub with a checked certificate. Only when the router cannot check it (no CA list, wrong clock) and this
+# copy has a release key, it is loaded without: the signature then decides. Arguments as for curl.
+gh_get() {
+    gg_c=curl; [ -x /usr/sbin/curl ] && gg_c=/usr/sbin/curl
+    "$gg_c" -fsS "$@" 2>/dev/null; gg_rc=$?
+    case $gg_rc in 60|77) sig_have_key && { "$gg_c" -fsSk "$@" 2>/dev/null; gg_rc=$?; } ;; esac
+    return $gg_rc
+}
+sig_status() {
+    for ss_x in "$SCRIPT_PATH|sh|ASNmanager.sh" "$WEBUI_SRC|asp|ASNmanager.asp"; do
+        ss_f=${ss_x%%|*}; ss_n=${ss_x##*|}; ss_t=${ss_x#*|}; ss_t=${ss_t%%|*}
+        [ -s "$ss_f" ] || { echo "$ss_n: not installed"; continue; }
+        if sig_check "$ss_f" "$ss_t" "$ss_n"; then echo "$ss_n: genuine (signed $SIG_INFO)"; else echo "$ss_n: NOT verified - $SIG_ERR"; fi
+    done
+}
+
 # ---------- update from GitHub (WebUI + command line) ----------
 UPD_URL="https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/ASNmanager.sh"
 UPD_NOTES="https://github.com/${GITHUB_USER}/${GITHUB_REPO}/blob/main/CHANGELOG.md"
@@ -8088,8 +8190,8 @@ UPD_NOTES="https://github.com/${GITHUB_USER}/${GITHUB_REPO}/blob/main/CHANGELOG.
 upd_fetch() {
     rm -f "$1"
     uf_r=""; [ "$2" = "head" ] && uf_r="-r 0-4095"
-    curl -s -S -k --connect-timeout 8 -m 60 $uf_r "$UPD_URL?t=$(date +%s)" -o "$1" 2>/dev/null && [ -s "$1" ] || return 1
-    sed -i 's/\r$//' "$1" 2>/dev/null
+    gh_get --connect-timeout 8 -m 60 $uf_r "$UPD_URL?t=$(date +%s)" -o "$1" && [ -s "$1" ] || return 1
+    [ "$2" = "head" ] && sed -i 's/\r$//' "$1" 2>/dev/null
     grep -q '^SCRIPT_VERSION="' "$1" || return 1
     grep -m 1 '^SCRIPT_VERSION=' "$1" | cut -d'"' -f2 | tr -cd '0-9.'
 }
@@ -8164,7 +8266,7 @@ mail_send() {
 # the sections of CHANGELOG.md newer than $1 up to $2, as plain text
 mail_changes() {
     mc_f=/tmp/asnmanager-changelog.md
-    curl -s -k --connect-timeout 8 -m 60 "$CHANGELOG_URL?t=$(date +%s)" -o "$mc_f" 2>/dev/null && [ -s "$mc_f" ] || { rm -f "$mc_f"; return 1; }
+    gh_get --connect-timeout 8 -m 60 "$CHANGELOG_URL?t=$(date +%s)" -o "$mc_f" && [ -s "$mc_f" ] || { rm -f "$mc_f"; return 1; }
     awk -v cur="$1" -v rem="$2" '
         function cmp(a, b,   x, y, i) { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) return 1; if (x[i] + 0 < y[i] + 0) return -1 } return 0 }
         /^## v[0-9]/ { v = substr($2, 2); show = (cmp(v, cur) > 0 && cmp(v, rem) <= 0); if (show) { if (n++) print ""; print "v" v } ; next }
@@ -8255,10 +8357,13 @@ cli_update() {
     u_rv=$(upd_fetch "$u_tmp")
     if [ -z "$u_rv" ]; then rm -f "$u_tmp"; echo "Could not reach GitHub or the downloaded file is not ASN Manager - nothing changed."; return 1; fi
     if ! is_remote_newer "$SCRIPT_VERSION" "$u_rv"; then rm -f "$u_tmp"; echo "Already up to date (v${SCRIPT_VERSION})."; return 0; fi
+    if ! sig_allow "$u_tmp" sh ASNmanager.sh; then
+        rm -f "$u_tmp"; logger -t ASNmanager "update to v${u_rv} refused: $SIG_ERR" 2>/dev/null
+        echo "Update to v${u_rv} refused: $SIG_ERR - nothing changed."; return 1
+    fi
+    [ -n "$SIG_INFO" ] && echo "Signature OK ($SIG_INFO)"
     echo "Installing v${u_rv}..."
-    # the GitHub file is an installer wrapper (cat << 'SCRIPT_EOF' ...): keep only the script body
-    if head -n 1 "$u_tmp" | grep -q "^cat << .SCRIPT_EOF."; then sed '1d;/^SCRIPT_EOF$/,$d' "$u_tmp" > "$u_body"; else cp "$u_tmp" "$u_body"; fi
-    rm -f "$u_tmp"
+    mv -f "$u_tmp" "$u_body"
     if ! /bin/sh -n "$u_body" 2>/dev/null || ! grep -q '^SCRIPT_VERSION="' "$u_body"; then
         rm -f "$u_body"; echo "Downloaded file is damaged (syntax check failed) - nothing changed."; return 1
     fi
@@ -8356,8 +8461,8 @@ lang_code() {
 lang_fetch() {
     lf_c=$(lang_code); [ -n "$lf_c" ] || return 0
     mkdir -p "$ADDON_DIR/lang"
-    if curl -fsSk --connect-timeout 8 -m 30 "$LANG_URL/$lf_c.js?t=$(date +%s)" -o "$ADDON_DIR/lang/$lf_c.js.new" 2>/dev/null && \
-       grep -q 'ASNM_LANGPACK' "$ADDON_DIR/lang/$lf_c.js.new"; then
+    if gh_get --connect-timeout 8 -m 30 "$LANG_URL/$lf_c.js?t=$(date +%s)" -o "$ADDON_DIR/lang/$lf_c.js.new" && \
+       lang_ok "$ADDON_DIR/lang/$lf_c.js.new" "$lf_c"; then
         cmp -s "$ADDON_DIR/lang/$lf_c.js.new" "$ADDON_DIR/lang/$lf_c.js" || mv -f "$ADDON_DIR/lang/$lf_c.js.new" "$ADDON_DIR/lang/$lf_c.js"
     fi
     rm -f "$ADDON_DIR/lang/$lf_c.js.new"
@@ -8460,11 +8565,11 @@ webui_install() {
     mkdir -p "$ADDON_DIR"
     if [ "$1" != "local" ]; then
         echo "Downloading WebUI page..."
-        if curl -fsSk --connect-timeout 10 -m 60 "$ASP_URL?t=$(date +%s)" -o "$WEBUI_SRC.new" && grep -q "$WEBUI_MARK" "$WEBUI_SRC.new"; then
-            sed -i 's/\r$//' "$WEBUI_SRC.new"
+        if gh_get --connect-timeout 10 -m 60 "$ASP_URL?t=$(date +%s)" -o "$WEBUI_SRC.new" && grep -q "$WEBUI_MARK" "$WEBUI_SRC.new" && sig_allow "$WEBUI_SRC.new" asp ASNmanager.asp; then
             mv -f "$WEBUI_SRC.new" "$WEBUI_SRC"
         else
             rm -f "$WEBUI_SRC.new"
+            [ -n "$SIG_ERR" ] && { echo "Downloaded page refused: $SIG_ERR"; logger -t ASNmanager "WebUI page refused: $SIG_ERR" 2>/dev/null; }
             [ -s "$WEBUI_SRC" ] || { echo "Download failed and no local page at $WEBUI_SRC"; return 1; }
             echo "Download failed - using existing local page."
         fi
@@ -8961,6 +9066,7 @@ ASN Manager v${SCRIPT_VERSION} - usage: ASNmanager.sh [command]
   rescue                             stop stuck ASN Manager jobs, remove locks, restart failover and statistics
   amtmupdate [check]                 update for amtm (check: exit code 0 = amtm may update)
   mail off|daily|weekly|test|check|status  e-mail on new versions (amtm e-mail settings; a notice only)
+  verify                             check the signatures of the installed script and WebUI page
   shortcut [on|off|status]           the short command "asn" that starts ASN Manager (on by default)
   exclude list | set <IP|net>,... | none   devices / networks ASN Manager leaves alone (e.g. the guest network)
   devline list | set <IP|net> <TARGET> | del <IP|net> | none
@@ -9070,6 +9176,7 @@ cli_main() {
         restore)  cli_restore "$@" ;;
         rescue)   cli_rescue ;;
         install)  cli_install ;;
+        verify)   sig_status ;;
         shortcut) case "$1" in
                       on)     sc_on ;;
                       off)    sc_off ;;
@@ -9171,9 +9278,10 @@ if { [ $# -eq 0 ] || [ "$1" = "install" ]; } && [ "$0" != "$SCRIPT_PATH" ] && [ 
         sed 's/\r$//' "$0" > "$SCRIPT_PATH.new" && mv -f "$SCRIPT_PATH.new" "$SCRIPT_PATH"
     else
         echo "Installing ASN Manager to $SCRIPT_PATH ..."
-        if ! curl -fsSk --connect-timeout 10 -m 60 "https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/ASNmanager.sh" -o "$SCRIPT_PATH.new" || [ ! -s "$SCRIPT_PATH.new" ]; then
+        if ! gh_get --connect-timeout 10 -m 60 "https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/ASNmanager.sh" -o "$SCRIPT_PATH.new" || [ ! -s "$SCRIPT_PATH.new" ]; then
             rm -f "$SCRIPT_PATH.new"; echo "Download failed - nothing installed."; exit 1
         fi
+        sig_allow "$SCRIPT_PATH.new" sh ASNmanager.sh || { rm -f "$SCRIPT_PATH.new"; echo "Download refused: $SIG_ERR - nothing installed."; exit 1; }
         mv -f "$SCRIPT_PATH.new" "$SCRIPT_PATH"
     fi
     chmod 755 "$SCRIPT_PATH"

@@ -39,7 +39,7 @@ ASN Manager is a script for Asuswrt-Merlin routers that sends the traffic of spe
 
 **Install** (works on every router): run the following command in your router's terminal via SSH:
 ```
-curl -k -s -o /jffs/scripts/ASNmanager.sh https://raw.githubusercontent.com/Outlooieu/ASNmanager/main/ASNmanager.sh && chmod 755 /jffs/scripts/ASNmanager.sh && /jffs/scripts/ASNmanager.sh install
+/usr/sbin/curl -fsS -o /jffs/scripts/ASNmanager.sh https://raw.githubusercontent.com/Outlooieu/ASNmanager/main/ASNmanager.sh && chmod 755 /jffs/scripts/ASNmanager.sh && /jffs/scripts/ASNmanager.sh install
 ```
 
 **With amtm** (optional): ASN Manager is also listed in [amtm](https://diversion.ch/amtm.html), the Asuswrt-Merlin Terminal Menu, since amtm v7.2. Open `amtm` via SSH and choose option **6**; amtm's update function (`u`) then updates it together with your other scripts. If amtm is not available to you, use the command above - the result is the same.
@@ -47,6 +47,8 @@ curl -k -s -o /jffs/scripts/ASNmanager.sh https://raw.githubusercontent.com/Outl
 The file on GitHub is the script itself: the installed `/jffs/scripts/ASNmanager.sh` is byte for byte the hosted file (amtm compares version and MD5 hash). The former one-liner `sh -c "$(curl ...)"` no longer works since v2.6.0 - the script is larger than the 128 KiB a single command argument may have.
 
 **Starting it:** via SSH type `asn` (a short command that the installer sets up; it works from the next SSH login - `ASNmanager.sh shortcut off` removes it again). Without it: `/jffs/scripts/ASNmanager.sh`. **Updating:** menu option [18], the WebUI banner, or `ASNmanager.sh update install`.
+
+**Signed releases:** since v3.10.18 `ASNmanager.sh` and `ASNmanager.asp` are signed with [SIGMON](https://github.com/ViktorJp/SIGMON). Every update (menu, WebUI, amtm) is checked with the public key inside your installed copy before it is installed; a changed, unsigned or wrongly signed file is refused and nothing is changed. Language packs are checked with SHA-256 sums that are part of the signed script. `ASNmanager.sh verify` checks the installed files. The first installation, and the update from a version before v3.10.18, cannot be checked this way.
 
 Testing a version without GitHub: copy `ASNmanager.sh` to the router (any folder), remove Windows line endings if needed (`sed -i 's/\r$//' <file>`) and run `sh <file>` - it puts itself in `/jffs/scripts/` and installs from there.
 
